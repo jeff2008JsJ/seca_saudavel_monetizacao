@@ -96,6 +96,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
+      defaultSrc: helmet.contentSecurityPolicy.dangerouslyDisableDefaultSrc,
       // Política estrita recomendada pelo Google AdSense: o nonce autoriza
       // os scripts da página e strict-dynamic permite scripts carregados por eles.
       // Não restringimos conexões, frames, imagens e estilos por domínio,
