@@ -353,7 +353,7 @@
     <h4>Preferências de WhatsApp</h4>
     <label for="accountWhatsAppPhone">WhatsApp com DDD (opcional)</label>
     <input id="accountWhatsAppPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(11) 99999-9999" oninput="document.getElementById('accountWhatsAppOptIn').checked=false">
-    <label class="check"><input type="checkbox" id="accountWhatsAppOptIn"> Quero receber avisos de cobrança e renovação pelo WhatsApp. Posso cancelar aqui ou responder PARAR.</label>
+    <label class="check"><input type="checkbox" id="accountWhatsAppOptIn" onchange="alterouOptInWhatsApp=true"> Quero receber avisos de cobrança e renovação pelo WhatsApp. Posso cancelar aqui ou responder PARAR.</label>
     <button type="submit" class="secondary">Salvar preferências</button>
     <p id="accountWhatsAppMessage" class="auth-msg" role="status" aria-live="polite"></p>
   </form>
@@ -1709,7 +1709,9 @@ async function accountLogin(){const email=document.getElementById('loginEmail').
 function toggleDeleteAccount(){const box=document.getElementById('deleteAccountBox');box.hidden=!box.hidden;if(!box.hidden)document.getElementById('deleteAccountPassword').focus()}
 async function deleteAccount(){const input=document.getElementById('deleteAccountPassword');if(!input.value){accountMessage('Digite sua senha para confirmar.');return}if(!confirm('Excluir sua conta e todos os seus dados definitivamente?'))return;const btn=document.getElementById('deleteAccountConfirm');btn.disabled=true;const userKey=KEY,gymPrefix=gymPlanStorageKey();try{const data=await apiRequest('/api/account/delete',{method:'POST',body:JSON.stringify({password:input.value})});input.value='';Object.keys(localStorage).forEach(k=>{if(k===userKey||k===gymPrefix||k.startsWith(gymPrefix+':'))localStorage.removeItem(k)});document.getElementById('deleteAccountBox').hidden=true;accountMessage(data.message||'Conta excluída.');await refreshAccount()}catch(e){accountMessage(e.message)}finally{btn.disabled=false}}
 async function accountLogout(){try{await apiRequest('/api/auth/logout',{method:'POST'});accountMessage('Você saiu da sua conta.');await refreshAccount()}catch(e){accountMessage(e.message)}}
+let alterouOptInWhatsApp=false;
 function mostrarPreferenciasWhatsApp(preferencias){
+  alterouOptInWhatsApp=false;
   document.getElementById('accountWhatsApp').hidden=!preferencias;
   document.getElementById('accountWhatsAppPhone').value=preferencias?.phone?'+'+preferencias.phone:'';
   document.getElementById('accountWhatsAppOptIn').checked=!!preferencias?.optIn;
@@ -1717,10 +1719,11 @@ function mostrarPreferenciasWhatsApp(preferencias){
 }
 async function salvarPreferenciasWhatsApp(){
   const phone=document.getElementById('accountWhatsAppPhone').value.trim();
-  const whatsappOptIn=document.getElementById('accountWhatsAppOptIn').checked;
+  const whatsappOptIn=alterouOptInWhatsApp?document.getElementById('accountWhatsAppOptIn').checked:undefined;
   await withBusy('accountWhatsApp',async()=>{
     try{
       const data=await apiRequest('/api/account/whatsapp',{method:'PUT',body:JSON.stringify({phone,whatsappOptIn})});
+      mostrarPreferenciasWhatsApp(data.whatsapp);
       accountMessage(data.message,'accountWhatsAppMessage','ok');
     }catch(e){accountMessage(e.message,'accountWhatsAppMessage','error')}
   });

@@ -528,14 +528,17 @@ app.put('/api/account/whatsapp', requireAuth, authLimiter, async (req, res) => {
   if (!preferencias) return res.status(400).json({ error: 'Informe um número de WhatsApp brasileiro válido, com DDD.' });
 
   try {
-    await pool.query(`
+    const resultado = await pool.query(`
       UPDATE public.users
-      SET phone = $1, whatsapp_opt_in_at = CASE WHEN $2::boolean THEN
-        CASE WHEN phone = $1 THEN COALESCE(whatsapp_opt_in_at, NOW()) ELSE NOW() END
+      SET phone = $1, whatsapp_opt_in_at = CASE
+        WHEN $2::boolean IS TRUE THEN CASE WHEN phone = $1 THEN COALESCE(whatsapp_opt_in_at, NOW()) ELSE NOW() END
+        WHEN $2::boolean IS FALSE OR phone IS DISTINCT FROM $1 THEN NULL
+        ELSE whatsapp_opt_in_at
       END
       WHERE id = $3
-    `, [preferencias.telefone, preferencias.optIn, req.session.userId]);
-    return res.json({ ok: true, message: 'Preferências de WhatsApp salvas.' });
+      RETURNING phone, whatsapp_opt_in_at IS NOT NULL AS "optIn"
+    `, [preferencias.telefone, typeof req.body?.whatsappOptIn === 'boolean' ? preferencias.optIn : null, req.session.userId]);
+    return res.json({ ok: true, message: 'Preferências de WhatsApp salvas.', whatsapp: resultado.rows[0] });
   } catch (erro) {
     whatsapp.registrarErro('preferências', erro);
     return res.status(500).json({ error: 'Não foi possível salvar suas preferências de WhatsApp.' });
