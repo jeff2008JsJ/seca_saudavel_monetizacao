@@ -87,21 +87,29 @@ if (isProd && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length 
   throw new Error('Defina SESSION_SECRET (mínimo de 32 caracteres) no ambiente de produção.');
 }
 
+// Nonce por resposta: autoriza apenas os scripts desta página na CSP.
+app.use((req, res, next) => {
+  res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+  next();
+});
+
 // Cabeçalhos de segurança (CSP, anti-clickjacking, HSTS em produção etc.).
 app.use(helmet({
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
+      // Helmet exige default-src. Mantemos scripts protegidos por nonce e
+      // liberamos os recursos HTTPS necessários às integrações do AdSense.
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: [(req, res) => "'nonce-" + res.locals.cspNonce + "'", "'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'", 'https:', 'http:'],
       scriptSrcAttr: ["'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", 'data:', 'https:'],
-      connectSrc: ["'self'"],
-      frameSrc: ['https://www.youtube-nocookie.com', 'https://www.youtube.com'],
-      fontSrc: ["'self'", 'data:'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https:', 'http:'],
+      imgSrc: ["'self'", 'data:', 'https:', 'http:'],
+      connectSrc: ["'self'", 'https:', 'http:'],
+      frameSrc: ['https:', 'http:'],
+      fontSrc: ["'self'", 'data:', 'https:', 'http:'],
       objectSrc: ["'none'"],
-      baseUri: ["'self'"],
+      baseUri: ["'none'"],
       formAction: ["'self'"],
       frameAncestors: ["'none'"],
       ...(isProd ? { upgradeInsecureRequests: [] } : {})
@@ -113,10 +121,15 @@ app.use(helmet({
 
 // Página principal: o BASE_URL é inserido nas meta tags de compartilhamento.
 const fs = require('fs');
-const indexHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+const indexHtmlTemplate = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
   .replaceAll('%BASE_URL%', BASE_URL)
   .replace('id="registerWhatsApp" hidden', whatsappConfig ? 'id="registerWhatsApp"' : 'id="registerWhatsApp" hidden');
-app.get('/', (_req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml));
+app.get('/', (_req, res) => {
+  const nonce = res.locals.cspNonce;
+  // Aplica o mesmo nonce a todas as tags script estáticas, inclusive ao AdSense.
+  const html = indexHtmlTemplate.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 
 // Somente a pasta public/ é servida como arquivos estáticos (nunca a raiz do projeto).
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: isProd ? '1d' : 0, extensions: ['html'] }));
