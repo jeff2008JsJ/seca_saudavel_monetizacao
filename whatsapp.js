@@ -194,7 +194,10 @@ async function registrarRecebidas(pool, config, body) {
       `, [`entrada:${id}`, telefone, sair ? null : texto, sair ? 'opt-out' : 'entrada', enviadaEm]);
       if (!recebido.rowCount) continue;
       if (sair) {
-        await client.query('UPDATE public.users SET whatsapp_opt_in_at = NULL WHERE phone = $1 AND whatsapp_opt_in_at < $2', [telefone, enviadaEm]);
+        await client.query(`
+          UPDATE public.users SET whatsapp_opt_in_at = NULL
+          WHERE phone = $1 AND date_trunc('second', whatsapp_opt_in_at) <= $2
+        `, [telefone, enviadaEm]);
         await client.query(`
           UPDATE public.whatsapp_messages SET body = NULL
           WHERE phone = $1 AND body IS NOT NULL AND COALESCE(sent_at, created_at) <= $2
