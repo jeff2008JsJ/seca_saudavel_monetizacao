@@ -1719,7 +1719,8 @@ function mostrarPreferenciasWhatsApp(preferencias){
 }
 async function salvarPreferenciasWhatsApp(){
   const phone=document.getElementById('accountWhatsAppPhone').value.trim();
-  const whatsappOptIn=alterouOptInWhatsApp?document.getElementById('accountWhatsAppOptIn').checked:undefined;
+  const marcado=document.getElementById('accountWhatsAppOptIn').checked;
+  const whatsappOptIn=alterouOptInWhatsApp||!marcado?marcado:undefined;
   await withBusy('accountWhatsApp',async()=>{
     try{
       const data=await apiRequest('/api/account/whatsapp',{method:'PUT',body:JSON.stringify({phone,whatsappOptIn})});
