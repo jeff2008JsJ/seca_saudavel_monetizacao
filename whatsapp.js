@@ -106,6 +106,7 @@ async function migrar(pool) {
       body TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
     ALTER TABLE public.whatsapp_messages ENABLE ROW LEVEL SECURITY;
     CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_user ON public.whatsapp_messages(user_id)
       WHERE user_id IS NOT NULL;
@@ -170,8 +171,9 @@ function registrarErro(operacao, erro) {
 async function registrarRecebidas(pool, config, body) {
   const agora = Date.now();
   const mensagens = [...mensagensRecebidas(body, config.numeroId)].filter(({ timestamp, texto }) =>
-    COMANDOS_SAIDA.test(texto) ||
-    (config.respostasIa && timestamp * 1000 > agora - 86400000 && timestamp * 1000 <= agora + 300000)
+    Number.isInteger(timestamp) && timestamp > 0 && Number.isFinite(new Date(timestamp * 1000).getTime()) &&
+    (COMANDOS_SAIDA.test(texto) ||
+      (config.respostasIa && timestamp * 1000 > agora - 86400000 && timestamp * 1000 <= agora + 300000))
   );
   if (!mensagens.length) return [];
 
@@ -180,19 +182,23 @@ async function registrarRecebidas(pool, config, body) {
   try {
     await client.query('BEGIN');
     for (const mensagem of mensagens) {
-      const { id, telefone, texto } = mensagem;
+      const { id, telefone, texto, timestamp } = mensagem;
       const sair = COMANDOS_SAIDA.test(texto);
+      const enviadaEm = new Date(timestamp * 1000);
       const recebido = await client.query(`
-        INSERT INTO public.whatsapp_messages (message_key, kind, phone, body, user_id, created_at)
+        INSERT INTO public.whatsapp_messages (message_key, kind, phone, body, user_id, created_at, sent_at)
         SELECT $1, $4, CASE WHEN $4 = 'entrada' THEN $2 END, $3,
-          CASE WHEN COUNT(*) = 1 THEN MIN(id) END, clock_timestamp()
+          CASE WHEN COUNT(*) = 1 THEN MIN(id) END, clock_timestamp(), CASE WHEN $4 = 'entrada' THEN $5::timestamptz END
         FROM public.users WHERE phone = $2
         ON CONFLICT DO NOTHING
-      `, [`entrada:${id}`, telefone, sair ? null : texto, sair ? 'opt-out' : 'entrada']);
+      `, [`entrada:${id}`, telefone, sair ? null : texto, sair ? 'opt-out' : 'entrada', enviadaEm]);
       if (!recebido.rowCount) continue;
       if (sair) {
-        await client.query('UPDATE public.users SET whatsapp_opt_in_at = NULL WHERE phone = $1 AND whatsapp_opt_in_at IS NOT NULL', [telefone]);
-        await client.query('UPDATE public.whatsapp_messages SET body = NULL WHERE phone = $1 AND body IS NOT NULL', [telefone]);
+        await client.query('UPDATE public.users SET whatsapp_opt_in_at = NULL WHERE phone = $1 AND whatsapp_opt_in_at < $2', [telefone, enviadaEm]);
+        await client.query(`
+          UPDATE public.whatsapp_messages SET body = NULL
+          WHERE phone = $1 AND body IS NOT NULL AND COALESCE(sent_at, created_at) <= $2
+        `, [telefone, enviadaEm]);
       } else {
         paraResponder.push(mensagem);
       }
@@ -269,8 +275,9 @@ async function respostaAutomatica(pool, config, { telefone, texto, id }, entrada
       SELECT 1 FROM public.whatsapp_messages WHERE message_key = $1 AND body IS NOT NULL FOR UPDATE
     `, [entrada]);
     if (ativa.rowCount) {
+      const enviadaEm = new Date();
       await sendText(config, telefone, resposta);
-      await client.query('UPDATE public.whatsapp_messages SET body = $1 WHERE message_key = $2', [resposta, chave]);
+      await client.query('UPDATE public.whatsapp_messages SET body = $1, sent_at = $3 WHERE message_key = $2', [resposta, chave, enviadaEm]);
     }
     await client.query('COMMIT');
   } catch (erro) {
