@@ -170,8 +170,8 @@ function registrarErro(operacao, erro) {
 async function registrarRecebidas(pool, config, body) {
   const agora = Date.now();
   const mensagens = [...mensagensRecebidas(body, config.numeroId)].filter(({ timestamp, texto }) =>
-    timestamp * 1000 > agora - 86400000 && timestamp * 1000 <= agora + 300000 &&
-    (config.respostasIa || COMANDOS_SAIDA.test(texto))
+    COMANDOS_SAIDA.test(texto) ||
+    (config.respostasIa && timestamp * 1000 > agora - 86400000 && timestamp * 1000 <= agora + 300000)
   );
   if (!mensagens.length) return [];
 
@@ -184,10 +184,11 @@ async function registrarRecebidas(pool, config, body) {
       const sair = COMANDOS_SAIDA.test(texto);
       const recebido = await client.query(`
         INSERT INTO public.whatsapp_messages (message_key, kind, phone, body, user_id, created_at)
-        SELECT $1, 'entrada', $2, $3, CASE WHEN COUNT(*) = 1 THEN MIN(id) END, clock_timestamp()
+        SELECT $1, $4, CASE WHEN $4 = 'entrada' THEN $2 END, $3,
+          CASE WHEN COUNT(*) = 1 THEN MIN(id) END, clock_timestamp()
         FROM public.users WHERE phone = $2
         ON CONFLICT DO NOTHING
-      `, [`entrada:${id}`, telefone, sair ? null : texto]);
+      `, [`entrada:${id}`, telefone, sair ? null : texto, sair ? 'opt-out' : 'entrada']);
       if (!recebido.rowCount) continue;
       if (sair) {
         await client.query('UPDATE public.users SET whatsapp_opt_in_at = NULL WHERE phone = $1 AND whatsapp_opt_in_at IS NOT NULL', [telefone]);
