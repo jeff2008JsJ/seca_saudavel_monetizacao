@@ -96,12 +96,16 @@ app.use(helmet({
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
-      // Política estrita recomendada pelo Google AdSense: o nonce autoriza
-      // os scripts da página e strict-dynamic permite scripts carregados por eles.
-      // Não restringimos conexões, frames, imagens e estilos por domínio,
-      // pois os endpoints do AdSense podem mudar.
+      // Helmet exige default-src. Mantemos scripts protegidos por nonce e
+      // liberamos os recursos HTTPS necessários às integrações do AdSense.
+      defaultSrc: ["'self'"],
       scriptSrc: [(req, res) => "'nonce-" + res.locals.cspNonce + "'", "'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'", 'https:', 'http:'],
       scriptSrcAttr: ["'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https:', 'http:'],
+      imgSrc: ["'self'", 'data:', 'https:', 'http:'],
+      connectSrc: ["'self'", 'https:', 'http:'],
+      frameSrc: ['https:', 'http:'],
+      fontSrc: ["'self'", 'data:', 'https:', 'http:'],
       objectSrc: ["'none'"],
       baseUri: ["'none'"],
       formAction: ["'self'"],
