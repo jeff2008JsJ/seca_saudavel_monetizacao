@@ -262,8 +262,23 @@ async function respostaAutomatica(pool, config, { telefone, texto, id }, entrada
       registrarErro('IA', erro);
     }
   }
-  await sendText(config, telefone, resposta);
-  await pool.query('UPDATE public.whatsapp_messages SET body = $1 WHERE message_key = $2', [resposta, chave]);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ativa = await client.query(`
+      SELECT 1 FROM public.whatsapp_messages WHERE message_key = $1 AND body IS NOT NULL FOR UPDATE
+    `, [entrada]);
+    if (ativa.rowCount) {
+      await sendText(config, telefone, resposta);
+      await client.query('UPDATE public.whatsapp_messages SET body = $1 WHERE message_key = $2', [resposta, chave]);
+    }
+    await client.query('COMMIT');
+  } catch (erro) {
+    await client.query('ROLLBACK');
+    throw erro;
+  } finally {
+    client.release();
+  }
 }
 
 async function responderMensagens(pool, config, mensagens, baseUrl) {
