@@ -59,9 +59,10 @@ function* mensagensRecebidas(body, numeroId) {
       if (alteracao?.field !== 'messages' || dados?.metadata?.phone_number_id !== numeroId ||
           !Array.isArray(dados.messages)) continue;
       for (const mensagem of dados.messages) {
-        const telefone = normalizarTelefone(mensagem?.from);
+        const telefone = mensagem?.from;
         const texto = typeof mensagem?.text?.body === 'string' ? mensagem.text.body.trim().slice(0, 1000) : '';
-        if (mensagem?.type === 'text' && telefone && typeof mensagem.id === 'string' && mensagem.id && texto) {
+        if (mensagem?.type === 'text' && typeof telefone === 'string' && /^55[1-9]\d(?:[2-5]\d{7}|9\d{8})$/.test(telefone) &&
+            typeof mensagem.id === 'string' && mensagem.id && texto) {
           yield { id: mensagem.id, telefone, texto, timestamp: Number(mensagem.timestamp) };
         }
       }
