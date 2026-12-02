@@ -786,7 +786,13 @@ async function buscarAssinatura(id) {
   return data;
 }
 
-async function atualizarAssinatura(subscription, pagamentoRecusadoId) {
+function dataCicloCobranca(data) {
+  const instante = typeof data === 'string' || data instanceof Date ? new Date(data) : null;
+  if (!instante || !Number.isFinite(instante.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(instante);
+}
+
+async function atualizarAssinatura(subscription, pagamentoRecusado) {
   const userId = Number(subscription.external_reference);
   const subscriptionId = String(subscription.id || '');
   const status = String(subscription.status || 'pending');
@@ -799,8 +805,7 @@ async function atualizarAssinatura(subscription, pagamentoRecusadoId) {
   }
 
   const client = await pool.connect();
-  let alteradaEm;
-  let statusAnterior;
+  let chaveCobranca;
   try {
     await client.query('BEGIN');
 
@@ -812,7 +817,7 @@ async function atualizarAssinatura(subscription, pagamentoRecusadoId) {
     }
 
     const existing = await client.query(
-      `SELECT user_id, status FROM public.subscriptions WHERE mp_preapproval_id = $1${whatsappConfig?.cobranca ? ' FOR UPDATE' : ''}`,
+      `SELECT user_id, status, next_payment_date FROM public.subscriptions WHERE mp_preapproval_id = $1${whatsappConfig?.cobranca ? ' FOR UPDATE' : ''}`,
       [subscriptionId]
     );
 
@@ -822,16 +827,25 @@ async function atualizarAssinatura(subscription, pagamentoRecusadoId) {
       return false;
     }
 
-    if (existing.rows[0]) {
-      statusAnterior = existing.rows[0].status;
-      const atualizada = await client.query(
+    const anterior = existing.rows[0];
+    const pausada = status === 'paused';
+    const dataProgramada = pausada ? anterior?.next_payment_date ?? proximaCobranca : proximaCobranca;
+    if (whatsappConfig?.cobranca && (status === 'authorized' || pausada)) {
+      const entrouEmPausa = pausada && anterior && anterior.status !== 'paused';
+      if (pagamentoRecusado || entrouEmPausa) {
+        const ciclo = dataCicloCobranca(pagamentoRecusado?.data) ??
+          dataCicloCobranca(dataProgramada ?? anterior?.next_payment_date);
+        chaveCobranca = `cobranca:${subscriptionId}:${ciclo ?? (pausada ? 'pausa-sem-data' : pagamentoRecusado.id)}`;
+      }
+    }
+
+    if (anterior) {
+      await client.query(
         `UPDATE public.subscriptions
          SET status = $1, init_point = COALESCE($2, init_point), updated_at = NOW(), next_payment_date = $5
-         WHERE mp_preapproval_id = $3 AND user_id = $4
-         RETURNING updated_at::text`,
-        [status, subscription.init_point || null, subscriptionId, userId, proximaCobranca]
+         WHERE mp_preapproval_id = $3 AND user_id = $4`,
+        [status, subscription.init_point || null, subscriptionId, userId, whatsappConfig?.cobranca ? dataProgramada : proximaCobranca]
       );
-      alteradaEm = atualizada.rows[0]?.updated_at;
     } else {
       await client.query(
         `INSERT INTO public.subscriptions
@@ -849,13 +863,9 @@ async function atualizarAssinatura(subscription, pagamentoRecusadoId) {
     client.release();
   }
   console.log('Assinatura sincronizada. Usuário:', userId, 'Status:', status);
-  if (whatsappConfig?.cobranca && (status === 'authorized' || status === 'paused')) {
-    const chave = pagamentoRecusadoId ? `pagamento-recusado:${subscriptionId}:${pagamentoRecusadoId}` :
-      status === 'paused' && statusAnterior !== 'paused' && alteradaEm ? `assinatura-pausada:${subscriptionId}:${alteradaEm}` : null;
-    if (chave) {
-      whatsapp.notificar(pool, whatsappConfig, { chave, tipo: 'cobranca', userId, template: whatsappConfig.cobranca })
-        .catch(erro => whatsapp.registrarErro('cobrança', erro));
-    }
+  if (chaveCobranca) {
+    whatsapp.notificar(pool, whatsappConfig, { chave: chaveCobranca, tipo: 'cobranca', userId, template: whatsappConfig.cobranca })
+      .catch(erro => whatsapp.registrarErro('cobrança', erro));
   }
   return true;
 }
@@ -936,7 +946,7 @@ app.post('/api/webhooks/mercadopago', async (req, res) => {
 
   try {
     let preapprovalId = null;
-    let pagamentoRecusadoId;
+    let pagamentoRecusado;
 
     if (type === 'subscription_preapproval') {
       preapprovalId = id;
@@ -958,7 +968,7 @@ app.post('/api/webhooks/mercadopago', async (req, res) => {
 
       const payment = await response.json();
       preapprovalId = payment.preapproval_id || payment.preapproval?.id || null;
-      if (payment.payment?.status === 'rejected') pagamentoRecusadoId = id;
+      if (payment.payment?.status === 'rejected') pagamentoRecusado = { id, data: payment.debit_date };
       if (!preapprovalId) {
         console.warn('Pagamento recorrente sem referência de assinatura; solicitando nova tentativa:', id);
         return res.sendStatus(500);
@@ -974,7 +984,7 @@ app.post('/api/webhooks/mercadopago', async (req, res) => {
       return res.sendStatus(500);
     }
 
-    const updated = await atualizarAssinatura(subscription, pagamentoRecusadoId);
+    const updated = await atualizarAssinatura(subscription, pagamentoRecusado);
     if (!updated) console.warn('Assinatura consultada, mas não foi possível vinculá-la a um usuário local.');
     return res.sendStatus(200);
   } catch (error) {
