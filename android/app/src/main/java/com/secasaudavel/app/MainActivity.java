@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private LinkPolicy linkPolicy;
     private FileSaver fileSaver;
     private int nightMode;
+    private int webViewNightMode;
     private Object backCallback;
     private boolean backCallbackRegistered;
 
@@ -52,6 +53,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         nightMode = nightModeOf(getResources().getConfiguration());
+        webViewNightMode = nightMode;
         linkPolicy = new LinkPolicy(BuildConfig.SITE_URL);
         buildLayout();
         configureWebView();
@@ -174,6 +176,13 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 progressBar.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (nightMode != webViewNightMode) {
+                    sendSystemTheme(view);
+                }
             }
 
             @Override
@@ -335,12 +344,17 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         // The WebView keeps the prefers-color-scheme of the theme it started with;
         // tell the site directly so its automatic theme follows without a reload.
+        // Pages loaded later still get the start mode, so they are told on commit too.
         int newNightMode = nightModeOf(newConfig);
         if (newNightMode != nightMode) {
             nightMode = newNightMode;
-            boolean dark = newNightMode == Configuration.UI_MODE_NIGHT_YES;
-            webView.evaluateJavascript("window.setSystemDark&&setSystemDark(" + dark + ")", null);
+            sendSystemTheme(webView);
         }
+    }
+
+    private void sendSystemTheme(WebView view) {
+        boolean dark = nightMode == Configuration.UI_MODE_NIGHT_YES;
+        view.evaluateJavascript("window.setSystemDark&&setSystemDark(" + dark + ")", null);
     }
 
     private static int nightModeOf(Configuration config) {
