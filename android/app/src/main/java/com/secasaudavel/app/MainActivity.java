@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
@@ -43,12 +44,16 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private LinkPolicy linkPolicy;
     private FileSaver fileSaver;
+    private int nightMode;
+    private int webViewNightMode;
     private Object backCallback;
     private boolean backCallbackRegistered;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        nightMode = nightModeOf(getResources().getConfiguration());
+        webViewNightMode = nightMode;
         linkPolicy = new LinkPolicy(BuildConfig.SITE_URL);
         buildLayout();
         configureWebView();
@@ -109,14 +114,14 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText(R.string.offline_title);
         title.setTextSize(22);
-        title.setTextColor(getColor(R.color.brand));
+        title.setTextColor(getColor(R.color.brand_text));
         title.setGravity(Gravity.CENTER);
         box.addView(title);
 
         TextView message = new TextView(this);
         message.setText(R.string.offline_message);
         message.setTextSize(16);
-        message.setTextColor(Color.DKGRAY);
+        message.setTextColor(getColor(R.color.body_text));
         message.setGravity(Gravity.CENTER);
         message.setPadding(0, dp(12), 0, dp(24));
         box.addView(message);
@@ -171,6 +176,13 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 progressBar.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (nightMode != webViewNightMode) {
+                    sendSystemTheme(view);
+                }
             }
 
             @Override
@@ -325,6 +337,28 @@ public class MainActivity extends Activity {
         if (!handleBack()) {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // The WebView keeps the prefers-color-scheme of the theme it started with;
+        // tell the site directly so its automatic theme follows without a reload.
+        // Pages loaded later still get the start mode, so they are told on commit too.
+        int newNightMode = nightModeOf(newConfig);
+        if (newNightMode != nightMode) {
+            nightMode = newNightMode;
+            sendSystemTheme(webView);
+        }
+    }
+
+    private void sendSystemTheme(WebView view) {
+        boolean dark = nightMode == Configuration.UI_MODE_NIGHT_YES;
+        view.evaluateJavascript("window.setSystemDark&&setSystemDark(" + dark + ")", null);
+    }
+
+    private static int nightModeOf(Configuration config) {
+        return config.uiMode & Configuration.UI_MODE_NIGHT_MASK;
     }
 
     @Override
