@@ -2,4 +2,6 @@
 <resources>
     <color name="brand">#176443</color>
     <color name="background">#F6FAF7</color>
+    <color name="brand_text">#176443</color>
+    <color name="body_text">#444444</color>
 </resources>
