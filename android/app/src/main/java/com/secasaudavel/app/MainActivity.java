@@ -333,10 +333,13 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // The WebView reports prefers-color-scheme from the activity theme, so a
-        // light/dark switch needs a recreation to reach the site's automatic theme.
-        if (nightModeOf(newConfig) != nightMode) {
-            recreate();
+        // The WebView keeps the prefers-color-scheme of the theme it started with;
+        // tell the site directly so its automatic theme follows without a reload.
+        int newNightMode = nightModeOf(newConfig);
+        if (newNightMode != nightMode) {
+            nightMode = newNightMode;
+            boolean dark = newNightMode == Configuration.UI_MODE_NIGHT_YES;
+            webView.evaluateJavascript("window.setSystemDark&&setSystemDark(" + dark + ")", null);
         }
     }
 
