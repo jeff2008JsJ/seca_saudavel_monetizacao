@@ -679,6 +679,7 @@ app.post('/api/account/delete', requireAuth, authLimiter, async (req, res) => {
       await client.query('DELETE FROM public.user_gym_data WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM public.subscriptions WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM public.ai_usage WHERE user_id = $1', [userId]);
+      await client.query('DELETE FROM public.ai_chat_usage WHERE user_id = $1', [userId]);
       await client.query('DELETE FROM public.password_reset_tokens WHERE user_id = $1', [userId]);
       await client.query(`DELETE FROM public.user_sessions WHERE sess->>'userId' = $1`, [String(userId)]);
       await client.query('DELETE FROM public.users WHERE id = $1', [userId]);
@@ -945,8 +946,8 @@ function todayInBrazil() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
-async function aiUsageToday(userId) {
-  const result = await pool.query('SELECT count FROM public.ai_usage WHERE user_id = $1 AND day = $2', [userId, todayInBrazil()]);
+async function aiUsageToday(userId, table = 'ai_usage') {
+  const result = await pool.query(`SELECT count FROM public.${table} WHERE user_id = $1 AND day = $2`, [userId, todayInBrazil()]);
   return result.rows[0]?.count || 0;
 }
 
@@ -957,7 +958,9 @@ app.get('/api/ai/status', async (req, res) => {
     const premium = !!(await activeSub(req.session.userId));
     const used = premium ? await aiUsageToday(req.session.userId) : 0;
     const limit = cfg?.dailyLimit || 0;
-    return res.json({ enabled: !!cfg, loggedIn: true, premium, limit, used, remaining: Math.max(0, limit - used) });
+    const chatUsed = premium ? await aiUsageToday(req.session.userId, 'ai_chat_usage') : 0;
+    const chatLimit = cfg?.chatDailyLimit || 0;
+    return res.json({ enabled: !!cfg, loggedIn: true, premium, limit, used, remaining: Math.max(0, limit - used), chatLimit, chatRemaining: Math.max(0, chatLimit - chatUsed) });
   } catch (error) {
     console.error('Erro ao consultar status da IA:', error);
     return res.status(500).json({ error: 'Não foi possível consultar a IA agora.' });
@@ -998,6 +1001,59 @@ app.post('/api/ai/plan', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
+const aiChatLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas perguntas seguidas. Aguarde alguns minutos.' }
+});
+
+app.post('/api/ai/chat', requireAuth, aiChatLimiter, async (req, res) => {
+  const cfg = ai.aiConfig();
+  if (!cfg) return res.status(503).json({ error: 'A IA ainda não foi configurada neste site.' });
+  let input = null;
+  try { input = ai.validateChat(req.body); } catch (_) {}
+  if (!input) return res.status(400).json({ error: 'Escreva sua pergunta.' });
+  const userId = req.session.userId;
+  const day = todayInBrazil();
+  let reserved = false;
+  let started = false;
+  try {
+    if (!(await activeSub(userId))) {
+      return res.status(403).json({ error: 'A Seca IA é exclusiva para assinantes Premium.' });
+    }
+    const reserve = await pool.query(
+      `INSERT INTO public.ai_chat_usage (user_id, day, count) VALUES ($1, $2, 1)
+       ON CONFLICT (user_id, day) DO UPDATE SET count = public.ai_chat_usage.count + 1
+       WHERE public.ai_chat_usage.count < $3
+       RETURNING count`,
+      [userId, day, cfg.chatDailyLimit]
+    );
+    if (!reserve.rowCount) {
+      return res.status(429).json({ error: `Você já fez as ${cfg.chatDailyLimit} perguntas de hoje. Amanhã o limite renova.` });
+    }
+    reserved = true;
+    const user = await getUser(userId);
+    await ai.streamChat(input, user?.name, delta => {
+      if (!started) {
+        started = true;
+        res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      }
+      res.write(JSON.stringify({ d: delta }) + '\n');
+    }, cfg);
+    res.end(JSON.stringify({ done: true, remaining: Math.max(0, cfg.chatDailyLimit - reserve.rows[0].count) }) + '\n');
+  } catch (error) {
+    console.error('Erro no chat com IA:', error.message);
+    if (reserved && !started) {
+      await pool.query('UPDATE public.ai_chat_usage SET count = GREATEST(count - 1, 0) WHERE user_id = $1 AND day = $2', [userId, day]).catch(() => {});
+    }
+    const message = 'A IA não conseguiu responder agora. Tente novamente em instantes.';
+    if (started) res.end(JSON.stringify({ error: message }) + '\n');
+    else res.status(502).json({ error: message + ' Esta pergunta não foi descontada do seu limite.' });
+  }
+});
+
 app.get('/health', (_req, res) => res.json({ ok: true, app: 'Projeto Seca Saudável', version: '4.5.0' }));
 
 async function iniciar() {
@@ -1018,6 +1074,15 @@ async function iniciar() {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS public.ai_usage (
+      user_id BIGINT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+      day DATE NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, day)
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS public.ai_chat_usage (
       user_id BIGINT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
       day DATE NOT NULL,
       count INTEGER NOT NULL DEFAULT 0,
