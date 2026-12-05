@@ -27,9 +27,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="seca-saudavel-monetizacao.onrender.com"
-                    android:scheme="https" />
+                <data android:scheme="https" />
+                <data android:host="secasaudavel.com.br" />
+                <data android:host="seca-saudavel-monetizacao.onrender.com" />
             </intent-filter>
         </activity>
     </application>
