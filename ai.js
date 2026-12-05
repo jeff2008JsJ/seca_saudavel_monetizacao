@@ -205,11 +205,11 @@ const CONTEXT_LABELS = { name: 'Nome', doneDays: 'Dias concluídos no desafio de
 function validateChat(body) {
   const b = body && typeof body === 'object' ? body : {};
   const messages = list(b.messages, 40).slice(-12)
-    .map(m => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content ?? '').trim().slice(0, m?.role === 'assistant' ? 2000 : 1000) }))
+    .map(m => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: (typeof m?.content === 'string' ? m.content : '').trim().slice(0, m?.role === 'assistant' ? 2000 : 1000) }))
     .filter(m => m.content);
   if (!messages.length || messages[messages.length - 1].role !== 'user') return null;
   const c = b.context && typeof b.context === 'object' ? b.context : {};
-  const opt = (v, min, max) => (v === undefined || v === null || v === '' ? null : num(v, min, max));
+  const opt = (v, min, max) => (typeof v === 'number' || typeof v === 'string' ? num(v, min, max) : null);
   const context = {
     doneDays: opt(c.doneDays, 0, 30),
     currentDay: opt(c.currentDay, 1, 30),

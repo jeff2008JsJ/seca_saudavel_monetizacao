@@ -1012,7 +1012,8 @@ const aiChatLimiter = rateLimit({
 app.post('/api/ai/chat', requireAuth, aiChatLimiter, async (req, res) => {
   const cfg = ai.aiConfig();
   if (!cfg) return res.status(503).json({ error: 'A IA ainda não foi configurada neste site.' });
-  const input = ai.validateChat(req.body);
+  let input = null;
+  try { input = ai.validateChat(req.body); } catch (_) {}
   if (!input) return res.status(400).json({ error: 'Escreva sua pergunta.' });
   const userId = req.session.userId;
   const day = todayInBrazil();
