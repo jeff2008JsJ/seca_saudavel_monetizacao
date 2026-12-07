@@ -567,6 +567,11 @@ app.post('/api/subscription/checkout', requireAuth, async (req, res) => {
 
     if (!response.ok || !data.init_point || !data.id) {
       console.error('Erro na assinatura Mercado Pago:', response.status, data);
+      if (!response.ok && /both payer and collector must be real or test users/i.test(data?.message)) {
+        return res.status(502).json({
+          error: 'O Mercado Pago não aceitou a combinação de contas. Use uma conta de comprador diferente da conta da loja e com o mesmo e-mail cadastrado aqui. Contas de teste só funcionam em ambiente de teste. Se o problema continuar, fale com o suporte.'
+        });
+      }
       return res.status(502).json({ error: data.message || 'Não foi possível iniciar a assinatura.' });
     }
 
