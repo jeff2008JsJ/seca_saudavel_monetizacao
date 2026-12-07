@@ -19,9 +19,37 @@ public final class LinkPolicy {
     };
 
     private final String siteHost;
+    private final String[] aliasHosts;
 
-    public LinkPolicy(String siteUrl) {
+    /** @param aliasUrls other addresses of the same site; their links are moved to siteUrl. */
+    public LinkPolicy(String siteUrl, String... aliasUrls) {
         this.siteHost = URI.create(siteUrl).getHost().toLowerCase(Locale.ROOT);
+        this.aliasHosts = new String[aliasUrls.length];
+        for (int i = 0; i < aliasUrls.length; i++) {
+            aliasHosts[i] = URI.create(aliasUrls[i]).getHost().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Returns the same page on the site's main address for an https alias link, else null. */
+    public String toSiteUrl(String url) {
+        try {
+            URI uri = URI.create(url);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+                return null;
+            }
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            for (String alias : aliasHosts) {
+                if (host.equals(alias)) {
+                    return "https://" + siteHost
+                            + (uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath())
+                            + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())
+                            + (uri.getRawFragment() == null ? "" : "#" + uri.getRawFragment());
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return null;
     }
 
     public Target targetFor(String url) {

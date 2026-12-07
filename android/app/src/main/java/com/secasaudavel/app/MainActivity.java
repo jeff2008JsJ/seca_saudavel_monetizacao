@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         nightMode = nightModeOf(getResources().getConfiguration());
         webViewNightMode = nightMode;
-        linkPolicy = new LinkPolicy(BuildConfig.SITE_URL);
+        linkPolicy = new LinkPolicy(BuildConfig.SITE_URL, BuildConfig.LEGACY_SITE_URL);
         buildLayout();
         configureWebView();
         setupBackNavigation();
@@ -166,6 +166,11 @@ public class MainActivity extends Activity {
                     return false;
                 }
                 String url = request.getUrl().toString();
+                String siteUrl = linkPolicy.toSiteUrl(url);
+                if (siteUrl != null) {
+                    view.loadUrl(siteUrl);
+                    return true;
+                }
                 if (linkPolicy.targetFor(url) == LinkPolicy.Target.IN_APP) {
                     return false;
                 }
@@ -280,20 +285,28 @@ public class MainActivity extends Activity {
     }
 
     private String initialUrl(Intent intent) {
-        if (intent != null && intent.getData() != null) {
-            String url = intent.getData().toString();
-            if (linkPolicy.isSiteUrl(url)) {
-                return url;
-            }
+        String url = deepLink(intent);
+        return url != null ? url : BuildConfig.SITE_URL;
+    }
+
+    private String deepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) {
+            return null;
         }
-        return BuildConfig.SITE_URL;
+        String url = intent.getData().toString();
+        String siteUrl = linkPolicy.toSiteUrl(url);
+        if (siteUrl != null) {
+            return siteUrl;
+        }
+        return linkPolicy.isSiteUrl(url) ? url : null;
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.getData() != null && linkPolicy.isSiteUrl(intent.getData().toString())) {
-            webView.loadUrl(intent.getData().toString());
+        String url = deepLink(intent);
+        if (url != null) {
+            webView.loadUrl(url);
         }
     }
 

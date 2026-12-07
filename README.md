@@ -63,6 +63,12 @@ Aplicação web de acompanhamento de hábitos saudáveis, com desafios de 30 dia
 
 > Nunca publique o arquivo `.env`, tokens, senhas, chaves privadas ou dados reais de usuários. Não compartilhe credenciais de produção em issues, prints ou documentação.
 
+### Pagamentos Premium no Mercado Pago
+
+- **Produção (Render):** use `NODE_ENV=production` e configure `MP_ACCESS_TOKEN` com a credencial de produção da integração da loja real. O checkout usa o e-mail cadastrado no Seca Saudável; o comprador deve entrar no Mercado Pago com esse e-mail, em uma conta real diferente da conta da loja.
+- **Teste sem cobrança real:** use um ambiente separado com `NODE_ENV=development`, credenciais de teste conforme a [documentação de Assinaturas do Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/additional-content/your-integrations/test/accounts) e, se precisar substituir o e-mail do cadastro, defina `MP_TEST_PAYER_EMAIL` com o e-mail do comprador de teste. Não misture comprador de teste com vendedor real ou vice-versa.
+- Se aparecer **“Both payer and collector must be real or test users”**, confira a conta associada ao token no painel do Mercado Pago e a conta do comprador usada no checkout. O prefixo do token sozinho não identifica o ambiente.
+
 ## WhatsApp Business (opcional)
 
 1. No [Meta for Developers](https://developers.facebook.com/apps/), crie um app com o produto **WhatsApp** e vincule um número à sua conta WhatsApp Business. Esta integração usa a **Cloud API oficial**, não automatiza conversas do WhatsApp pessoal.

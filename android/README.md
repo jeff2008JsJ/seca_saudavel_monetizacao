@@ -1,9 +1,10 @@
 # App Android — Seca Saudável
 
-App Android que abre o site https://seca-saudavel-monetizacao.onrender.com/ dentro de um WebView, mantendo login, Premium e sincronização (cookies da sessão `seca.sid` ficam salvos no aparelho).
+App Android que abre o site https://secasaudavel.com.br/ dentro de um WebView, mantendo login, Premium e sincronização (cookies da sessão `seca.sid` ficam salvos no aparelho).
 
 ## Comportamento
 
+- Links para o endereço antigo (https://seca-saudavel-monetizacao.onrender.com/, ex.: e-mails de redefinição de senha) abrem a mesma página em secasaudavel.com.br, onde está o login do app.
 - Links do próprio site e do checkout do Mercado Pago abrem dentro do app (o `back_url` volta logado).
 - Outros sites (ex.: busca no YouTube), `mailto:`, `intent:` etc. abrem no app correspondente do celular.
 - Botão voltar navega no histórico do site; vídeos do YouTube podem ir para tela cheia; sem internet aparece uma tela com "Tentar de novo".

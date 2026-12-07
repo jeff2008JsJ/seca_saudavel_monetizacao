@@ -19,9 +19,11 @@ android {
         applicationId "com.secasaudavel.app"
         minSdk 24
         targetSdk 36
-        versionCode 2
-        versionName "1.0.1"
-        buildConfigField "String", "SITE_URL", "\"https://seca-saudavel-monetizacao.onrender.com/\""
+        versionCode 3
+        versionName "1.0.2"
+        buildConfigField "String", "SITE_URL", "\"https://secasaudavel.com.br/\""
+        // Old address of the same site: links to it (reset e-mails, Mercado Pago return) open on SITE_URL.
+        buildConfigField "String", "LEGACY_SITE_URL", "\"https://seca-saudavel-monetizacao.onrender.com/\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
