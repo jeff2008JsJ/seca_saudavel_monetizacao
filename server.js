@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const publicPages = require('./public-pages');
+const createVisits = require('./visits');
 
 const app = express();
 
@@ -184,6 +185,14 @@ async function getUser(id) {
   return result.rows[0] ? { ...result.rows[0], id: Number(result.rows[0].id) } : null;
 }
 
+const visits = createVisits({
+  pool,
+  secret: process.env.SESSION_SECRET || 'DEV_ONLY_CHANGE_THIS_SECRET',
+  requireAuth,
+  getUser
+});
+app.use(visits.router);
+
 async function activeSub(userId) {
   const result = await pool.query(
     `SELECT * FROM public.subscriptions
@@ -217,6 +226,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     const user = { ...result.rows[0], id: Number(result.rows[0].id) };
     await new Promise((resolve, reject) => req.session.regenerate(err => (err ? reject(err) : resolve())));
     req.session.userId = Number(user.id);
+    visits.record(req, 'register', { email: user.email });
     return res.json({ user, premium: false });
   } catch (error) {
     if (error.code === '23505') {
@@ -506,7 +516,12 @@ app.get('/api/me', async (req, res) => {
       return res.json({ user: null, premium: false });
     }
     const sub = await activeSub(user.id);
-    return res.json({ user, premium: !!sub, subscriptionStatus: sub?.status || 'free' });
+    return res.json({
+      user,
+      premium: !!sub,
+      subscriptionStatus: sub?.status || 'free',
+      ...(visits.isOwnerEmail(user.email) ? { owner: true } : {})
+    });
   } catch (error) {
     console.error('Erro ao consultar usuário:', error);
     return res.status(500).json({ error: 'Não foi possível consultar sua conta.' });
@@ -585,6 +600,7 @@ app.post('/api/subscription/checkout', requireAuth, async (req, res) => {
       [user.id, String(data.id), String(data.status || 'pending'), data.init_point]
     );
 
+    visits.record(req, 'checkout', { email: user.email });
     return res.json({ checkoutUrl: data.init_point });
   } catch (error) {
     console.error('Falha ao iniciar assinatura:', error);
@@ -1098,6 +1114,8 @@ async function iniciar() {
     )
   `);
 
+  await visits.ensureTable();
+
   // Testa a conexão antes de abrir a aplicação.
   const check = await pool.query('SELECT 1');
   if (check.rowCount !== 1) throw new Error('Não foi possível validar a conexão com o Supabase.');
@@ -1109,6 +1127,8 @@ async function iniciar() {
     console.log('Webhook Mercado Pago configurado em:', MP_WEBHOOK_URL);
     sincronizarAssinaturasPendentes();
     setInterval(sincronizarAssinaturasPendentes, 5 * 60 * 1000);
+    visits.prune();
+    setInterval(visits.prune, 24 * 60 * 60 * 1000);
   });
 
   const shutdown = async () => {
