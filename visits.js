@@ -82,7 +82,7 @@ module.exports = function createVisits({ pool, secret, requireAuth, getUser }) {
         const last = await pool.query(
           `SELECT source FROM public.site_events
            WHERE visitor = $1 AND event = 'visit' AND created_at > NOW() - INTERVAL '1 day'
-           ORDER BY id DESC LIMIT 1`,
+           ORDER BY (source <> 'direto') DESC, id DESC LIMIT 1`,
           [visitor]
         );
         src = last.rows[0]?.source || 'direto';
