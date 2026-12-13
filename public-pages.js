@@ -1,7 +1,9 @@
 const { Router } = require('express');
+const path = require('node:path');
 const guides = require('./public-guides');
 
 const router = Router();
+const androidApk = 'seca-saudavel-1.0.2.apk';
 const site = 'https://secasaudavel.com.br';
 const email = 'jeff2008jl@gmail.com';
 const categories = ['Alimentação', 'Treinos', 'Receitas', 'Hábitos'];
@@ -152,6 +154,9 @@ for (const [path, html] of pages) {
   });
 }
 router.get('/contato.html', (_req, res) => res.redirect(301, '/contato'));
+router.get('/downloads/' + androidApk, (_req, res) => {
+  res.type('application/vnd.android.package-archive').download(path.join(__dirname, 'public', 'downloads', androidApk));
+});
 
 const sitemap = [
   ...['/', '/guias', '/sobre', '/contato', '/privacidade', '/termos'].map(path => [path]),

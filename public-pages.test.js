@@ -74,3 +74,16 @@ test('institutional and legal pages are public and linked from the home footer',
   assert.equal(legacy.status, 301);
   assert.equal(legacy.headers.get('location'), '/contato');
 });
+
+test('the home page links to a downloadable Android release APK', async () => {
+  const home = readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const link = home.match(/href="(\/downloads\/seca-saudavel-[\d.]+\.apk)" download/);
+  assert.ok(link);
+  const [, route] = link;
+  const response = await fetchPage(route);
+  assert.equal(response.headers.get('content-type'), 'application/vnd.android.package-archive');
+  assert.equal(response.headers.get('content-disposition'), `attachment; filename="${path.basename(route)}"`);
+  const apk = Buffer.from(await response.arrayBuffer());
+  assert.equal(apk.readUInt32LE(0), 0x04034b50);
+  assert.deepEqual(apk, readFileSync(path.join(__dirname, 'public', route)));
+});
