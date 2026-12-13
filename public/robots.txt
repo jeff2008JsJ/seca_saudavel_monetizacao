@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /api/
+Sitemap: https://secasaudavel.com.br/sitemap.xml

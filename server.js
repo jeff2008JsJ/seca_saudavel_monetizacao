@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const publicPages = require('./public-pages');
 
 const app = express();
 
@@ -126,6 +127,8 @@ app.get('/', (_req, res) => {
   const html = indexHtmlTemplate.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 });
+
+app.use(publicPages);
 
 // Somente a pasta public/ é servida como arquivos estáticos (nunca a raiz do projeto).
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: isProd ? '1d' : 0, extensions: ['html'] }));

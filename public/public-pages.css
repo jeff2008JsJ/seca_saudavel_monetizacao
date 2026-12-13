@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6faf7;
+  --surface: #fff;
+  --ink: #20352b;
+  --muted: #475e51;
+  --accent: #176443;
+  --tint: #e6f3eb;
+  --border: #cfdfd4;
+  --hero: #10432e;
+  --hero-end: #176443;
+  --hero-ink: #effcf2;
+  font: 16px/1.65 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1612;
+    --surface: #15231b;
+    --ink: #e2efe6;
+    --muted: #b3c9ba;
+    --accent: #99e6b5;
+    --tint: #1e382a;
+    --border: #344b3c;
+    --hero: #102c20;
+    --hero-end: #1c4a36;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
+a { color: var(--accent); text-underline-offset: .19em; }
+a:hover { text-decoration-thickness: .13em; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 3px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.18; text-wrap: balance; }
+h2 { font-size: clamp(1.35rem, 3vw, 1.65rem); }
+.wrap { width: min(100% - 2rem, 68rem); margin-inline: auto; }
+.site-header { background: var(--surface); border-bottom: 1px solid var(--border); }
+.header-inner, .footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.header-inner { padding-block: .8rem; }
+.brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--ink); font-weight: 800; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+nav a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .94rem; font-weight: 650; }
+nav a[aria-current="page"] { text-decoration-thickness: .14em; }
+.app-link { padding-inline: .8rem; border: 1px solid var(--border); border-radius: .6rem; text-decoration: none; background: var(--tint); }
+.skip { position: absolute; top: .5rem; left: .5rem; padding: .6rem; background: var(--surface); transform: translateY(-150%); }
+.skip:focus { transform: none; }
+main { flex: 1; padding-block: clamp(1rem, 4vw, 2.5rem) 3rem; }
+.hero { border-radius: 1.25rem; background: radial-gradient(ellipse at top right, #ffffff20, transparent 65%), linear-gradient(125deg, var(--hero), var(--hero-end)); color: var(--hero-ink); padding: clamp(1.25rem, 5vw, 3.5rem); }
+.hero h1 { font-size: clamp(2rem, 5.3vw, 3.5rem); letter-spacing: -.04em; margin-block: .55rem .75rem; max-width: 22ch; }
+.hero a { color: inherit; }
+.eyebrow { font-size: .82rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.lede { font-size: clamp(1rem, 2.1vw, 1.2rem); max-width: 58ch; }
+.topics { margin-block: 1.3rem; }
+.topics a { padding: .3rem .85rem; border-radius: 2rem; background: var(--tint); text-decoration: none; }
+.topics a:hover { text-decoration: underline; }
+.category, .institutional { margin-top: 1.75rem; }
+.category > p { margin-top: 1rem; }
+.cards, .institutional { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .85rem; }
+.cards { list-style: none; margin: .75rem 0 0; padding: 0; }
+.card { padding: clamp(1rem, 3vw, 1.6rem); background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
+.card h3 { font-size: 1.15rem; }
+.card p { margin-top: .65rem; }
+.cards p, .byline, .footer-inner p { color: var(--muted); }
+.prose { max-width: 49rem; margin: 1.25rem auto 0; padding: clamp(1rem, 5vw, 3rem); }
+.prose .byline { margin: 0 0 1.4rem; font-size: .9rem; }
+.prose section + section, .prose .notice { margin-top: 1.55rem; }
+.prose ul { padding-left: 1.25rem; }
+.notice { margin-bottom: 1.55rem; padding: .8rem 1rem; border-left: 3px solid var(--accent); background: var(--tint); border-radius: .4rem; }
+.site-footer { background: var(--surface); border-top: 1px solid var(--border); padding-block: 1.25rem; }
+.footer-inner p { font-size: .92rem; }
+@media (max-width: 35rem) {
+  .header-inner { gap: .45rem; }
+  .header-inner nav { width: 100%; column-gap: .75rem; }
+  .footer-inner nav { column-gap: .8rem; }
+}
